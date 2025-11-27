@@ -1,37 +1,398 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-    <title>Request Wi-Fi Access</title>
-</head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wi-Fi Access Portal</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
 
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .main-container {
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .wifi-icon {
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 20px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .wifi-icon svg {
+            width: 32px;
+            height: 32px;
+            color: white;
+        }
+
+        h1 {
+            font-size: 32px;
+            font-weight: 700;
+            color: white;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 16px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 36px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+        }
+
+        .card-header {
+            margin-bottom: 28px;
+        }
+
+        .step-label {
+            display: inline-block;
+            background: #f0f0f0;
+            color: #666;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+
+        .card-title {
+            font-size: 24px;
+            font-weight: 700;
+            color: #1a1a1a;
+            margin-bottom: 8px;
+        }
+
+        .card-description {
+            color: #666;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px 16px;
+            border: 2px solid #e5e5e5;
+            border-radius: 10px;
+            font-size: 15px;
+            color: #1a1a1a;
+            transition: all 0.2s;
+            background: #fafafa;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+        }
+
+        input::placeholder {
+            color: #aaa;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #1a1a1a;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #333;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .toast {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            background: white;
+            padding: 18px 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            display: none;
+            align-items: center;
+            gap: 12px;
+            animation: slideIn 0.3s ease;
+            max-width: 400px;
+            z-index: 1000;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(100px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .toast.success {
+            border-left: 4px solid #10b981;
+        }
+
+        .toast.error {
+            border-left: 4px solid #ef4444;
+        }
+
+        .toast-icon {
+            flex-shrink: 0;
+        }
+
+        .toast-content {
+            font-size: 14px;
+            color: #333;
+            line-height: 1.4;
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 26px;
+            }
+
+            .card {
+                padding: 28px;
+            }
+
+            .toast {
+                left: 20px;
+                right: 20px;
+                max-width: none;
+            }
+        }
+    </style>
+</head>
 <body>
 
-    <h2>Request Wi-Fi Access</h2>
+    <div class="main-container">
+        <div class="header">
+            <div class="wifi-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                    <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                </svg>
+            </div>
+            <h1>Wi-Fi Network Access</h1>
+            <p class="subtitle">Secure authentication for network connectivity</p>
+        </div>
 
-    <input id="deviceName" placeholder="Enter Device Name" />
-    <input id="password" placeholder="Enter Password You Want" />
+        <div class="grid">
+            <div class="card">
+                <div class="card-header">
+                    <span class="step-label">Step 1</span>
+                    <h2 class="card-title">Request Access</h2>
+                    <p class="card-description">Enter your details to receive a secure password via email</p>
+                </div>
 
-    <button onclick="sendRequest()">Request Wi-Fi</button>
+                <form onsubmit="sendRequest(event)">
+                    <div class="form-group">
+                        <label for="deviceName1">Device Name</label>
+                        <input id="deviceName1" type="text" placeholder="e.g., John's Laptop" required />
+                    </div>
 
-    <p id="msg"></p>
+                    <div class="form-group">
+                        <label for="userEmail1">Email Address</label>
+                        <input id="userEmail1" type="email" placeholder="your.email@example.com" required />
+                    </div>
+
+                    <button type="submit" class="btn-primary">Send Access Request</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span class="step-label">Step 2</span>
+                    <h2 class="card-title">Connect to Network</h2>
+                    <p class="card-description">Use the password from your email to authenticate</p>
+                </div>
+
+                <form onsubmit="connectWithPassword(event)">
+                    <div class="form-group">
+                        <label for="deviceName2">Device Name</label>
+                        <input id="deviceName2" type="text" placeholder="e.g., John's Laptop" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="userEmail2">Email Address</label>
+                        <input id="userEmail2" type="email" placeholder="your.email@example.com" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Access Password</label>
+                        <input id="password" type="text" placeholder="Enter password from email" required />
+                    </div>
+
+                    <button type="submit" class="btn-secondary">Connect Now</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast">
+        <div class="toast-icon">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+            </svg>
+        </div>
+        <div class="toast-content"></div>
+    </div>
 
     <script>
-        async function sendRequest() {
-            const deviceName = document.getElementById("deviceName").value;
-            const password = document.getElementById("password").value;
+        function showToast(message, type) {
+            const toast = document.getElementById("toast");
+            const content = toast.querySelector('.toast-content');
+            const icon = toast.querySelector('.toast-icon svg');
+            
+            content.textContent = message;
+            toast.className = `toast ${type}`;
+            
+            if (type === 'success') {
+                icon.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>';
+                icon.style.color = '#10b981';
+            } else {
+                icon.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>';
+                icon.style.color = '#ef4444';
+            }
+            
+            toast.style.display = "flex";
 
-            const res = await fetch("http://localhost:4000/api/request", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ deviceName, password })
-            });
+            setTimeout(() => {
+                toast.style.display = "none";
+            }, 5000);
+        }
 
-            const data = await res.json();
-            document.getElementById("msg").innerText = data.message;
+        async function sendRequest(event) {
+            event.preventDefault();
+            
+            const deviceName = document.getElementById("deviceName1").value.trim();
+            const userEmail = document.getElementById("userEmail1").value.trim();
+
+            try {
+                const res = await fetch("http://localhost:4000/api/request", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ deviceName, userEmail })
+                });
+
+                const data = await res.json();
+                showToast(data.message, "success");
+
+                document.getElementById("deviceName1").value = "";
+                document.getElementById("userEmail1").value = "";
+            } catch (error) {
+                showToast("Request failed. Please try again.", "error");
+            }
+        }
+
+        async function connectWithPassword(event) {
+            event.preventDefault();
+            
+            const deviceName = document.getElementById("deviceName2").value.trim();
+            const userEmail = document.getElementById("userEmail2").value.trim();
+            const password = document.getElementById("password").value.trim();
+
+            try {
+                const res = await fetch("http://localhost:4000/api/connect", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ deviceName, userEmail, password })
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    showToast(data.message, "success");
+                    document.getElementById("deviceName2").value = "";
+                    document.getElementById("userEmail2").value = "";
+                    document.getElementById("password").value = "";
+                } else {
+                    showToast(data.message, "error");
+                }
+            } catch (error) {
+                showToast("Connection failed. Please try again.", "error");
+            }
         }
     </script>
 
 </body>
-
 </html>
