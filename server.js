@@ -12,6 +12,49 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// ------------------ ENCRYPTION CONFIGURATION ------------------
+const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex');
+const ALGORITHM = 'aes-256-cbc';
+
+// Ensure encryption key is 32 bytes (64 hex characters)
+if (Buffer.from(ENCRYPTION_KEY, 'hex').length !== 32) {
+  console.error("⚠️  ENCRYPTION_KEY must be 64 hex characters (32 bytes). Generating new key...");
+  console.log("Add this to your .env file:");
+  console.log(`ENCRYPTION_KEY=${crypto.randomBytes(32).toString('hex')}`);
+}
+
+// ------------------ ENCRYPTION FUNCTIONS ------------------
+function encrypt(text) {
+  // Generate a random initialization vector (IV) for each encryption
+  const iv = crypto.randomBytes(16);
+  const key = Buffer.from(ENCRYPTION_KEY, 'hex');
+  
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+  let encrypted = cipher.update(text, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  
+  // Return IV + encrypted data (IV is needed for decryption)
+  return iv.toString('hex') + ':' + encrypted;
+}
+
+function decrypt(encryptedText) {
+  try {
+    const parts = encryptedText.split(':');
+    const iv = Buffer.from(parts[0], 'hex');
+    const encrypted = parts[1];
+    const key = Buffer.from(ENCRYPTION_KEY, 'hex');
+    
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    
+    return decrypted;
+  } catch (error) {
+    console.error("Decryption error:", error.message);
+    return null;
+  }
+}
+
 // ------------------ DATABASE INIT ------------------
 let db;
 async function initDB() {
@@ -25,12 +68,14 @@ async function initDB() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       deviceName TEXT,
       userEmail TEXT,
-      generatedPassword TEXT,
+      encryptedPassword TEXT,
       status TEXT,
       createdAt TEXT,
       connectedAt TEXT
     );
   `);
+  
+  console.log("✅ Database initialized");
 }
 initDB();
 
@@ -76,14 +121,18 @@ app.post("/api/admin/approve/:id", async (req, res) => {
 
   // Generate random password
   const password = generatePassword();
+  
+  // 🔐 ENCRYPT the password before storing
+  const encryptedPassword = encrypt(password);
+  console.log(`🔐 Generated password: ${password} → Encrypted: ${encryptedPassword.substring(0, 20)}...`);
 
-  // Update database with password and status
+  // Update database with ENCRYPTED password
   await db.run(
-    "UPDATE requests SET generatedPassword = ?, status = 'password_sent' WHERE id = ?",
-    [password, id]
+    "UPDATE requests SET encryptedPassword = ?, status = 'password_sent' WHERE id = ?",
+    [encryptedPassword, id]
   );
 
-  // Send password to user via email
+  // Send PLAIN password to user via email (user needs readable password)
   await transporter.sendMail({
     from: process.env.OWNER_EMAIL,
     to: request.userEmail,
@@ -97,6 +146,7 @@ app.post("/api/admin/approve/:id", async (req, res) => {
       <h1 style="color: #4CAF50; font-family: monospace;">${password}</h1>
       <p>Please use this password to connect to Wi-Fi.</p>
       <p><small>Note: A new password will be generated each time you request access.</small></p>
+      <p><small>🔐 This password is encrypted in our database for security.</small></p>
     `
   });
 
@@ -113,10 +163,8 @@ app.post("/api/admin/deny/:id", async (req, res) => {
     return res.json({ success: false, message: "Request not found" });
   }
 
-  // Delete the request (denied requests are removed)
   await db.run("DELETE FROM requests WHERE id = ?", [id]);
 
-  // Notify user
   await transporter.sendMail({
     from: process.env.OWNER_EMAIL,
     to: request.userEmail,
@@ -139,14 +187,22 @@ app.post("/api/connect", async (req, res) => {
     return res.status(400).json({ message: "All fields are required" });
   }
 
-  // Find matching request with password
+  // Find request with encrypted password
   const request = await db.get(
-    "SELECT * FROM requests WHERE deviceName = ? AND userEmail = ? AND generatedPassword = ? AND status = 'password_sent'",
-    [deviceName, userEmail, password]
+    "SELECT * FROM requests WHERE deviceName = ? AND userEmail = ? AND status = 'password_sent'",
+    [deviceName, userEmail]
   );
 
   if (!request) {
-    return res.status(401).json({ message: "Invalid credentials or password not generated yet" });
+    return res.status(401).json({ message: "Request not found or password not generated yet" });
+  }
+
+  // 🔓 DECRYPT the stored password and compare
+  const decryptedPassword = decrypt(request.encryptedPassword);
+  console.log(`🔓 User entered: ${password} | Decrypted from DB: ${decryptedPassword}`);
+
+  if (password !== decryptedPassword) {
+    return res.status(401).json({ message: "Invalid password" });
   }
 
   // Update status to waiting for connection approval
@@ -158,7 +214,7 @@ app.post("/api/connect", async (req, res) => {
   res.json({ message: "Password verified! Waiting for admin to allow connection." });
 });
 
-// ------------------ API 5: ADMIN ALLOWS CONNECTION (USER GOES ONLINE) ------------------
+// ------------------ API 5: ADMIN ALLOWS CONNECTION ------------------
 app.post("/api/admin/connect/:id", async (req, res) => {
   const id = req.params.id;
   
@@ -168,13 +224,11 @@ app.post("/api/admin/connect/:id", async (req, res) => {
     return res.json({ success: false, message: "Request not found" });
   }
 
-  // Update status to connected (active)
   await db.run(
     "UPDATE requests SET status = 'connected', connectedAt = datetime('now') WHERE id = ?",
     [id]
   );
 
-  // Notify user
   await transporter.sendMail({
     from: process.env.OWNER_EMAIL,
     to: request.userEmail,
@@ -199,10 +253,8 @@ app.post("/api/admin/disconnect/:id", async (req, res) => {
     return res.json({ success: false, message: "Request not found" });
   }
 
-  // Delete from table (disconnected users are removed)
   await db.run("DELETE FROM requests WHERE id = ?", [id]);
 
-  // Notify user
   await transporter.sendMail({
     from: process.env.OWNER_EMAIL,
     to: request.userEmail,
@@ -218,11 +270,38 @@ app.post("/api/admin/disconnect/:id", async (req, res) => {
   res.json({ success: true, message: "User disconnected and removed" });
 });
 
-// ------------------ API 7: GET ALL REQUESTS FOR ADMIN PANEL ------------------
+// ------------------ API 7: GET ALL REQUESTS (WITH DECRYPTED PASSWORDS) ------------------
 app.get("/api/requests", async (req, res) => {
   const rows = await db.all("SELECT * FROM requests ORDER BY createdAt DESC");
-  res.json(rows);
+  
+  // 🔓 DECRYPT passwords for admin panel display
+  const decryptedRows = rows.map(row => ({
+    ...row,
+    generatedPassword: row.encryptedPassword ? decrypt(row.encryptedPassword) : null
+  }));
+  
+  res.json(decryptedRows);
+});
+
+// ------------------ TEST ENCRYPTION ENDPOINT (OPTIONAL) ------------------
+app.get("/api/test-encryption", (req, res) => {
+  const testPassword = "TEST1234";
+  const encrypted = encrypt(testPassword);
+  const decrypted = decrypt(encrypted);
+  
+  res.json({
+    original: testPassword,
+    encrypted: encrypted,
+    decrypted: decrypted,
+    match: testPassword === decrypted,
+    algorithm: ALGORITHM,
+    keyLength: "256-bit (32 bytes)"
+  });
 });
 
 // ------------------ START SERVER ------------------
-app.listen(4000, () => console.log("Server running at http://localhost:4000"));
+app.listen(4000, () => {
+  console.log("🚀 Server running at http://localhost:4000");
+  console.log("🔐 Encryption: AES-256-CBC");
+  console.log("🔑 Encryption key configured:", ENCRYPTION_KEY.substring(0, 16) + "...");
+});

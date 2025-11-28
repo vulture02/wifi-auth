@@ -7,6 +7,7 @@ async function migrate() {
     driver: sqlite3.Database
   });
 
+  console.log("🔄 Starting database migration...");
 
   await db.exec(`
     DROP TABLE IF EXISTS requests;
@@ -15,7 +16,7 @@ async function migrate() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       deviceName TEXT,
       userEmail TEXT,
-      generatedPassword TEXT,
+      encryptedPassword TEXT,
       status TEXT,
       createdAt TEXT,
       connectedAt TEXT
@@ -23,7 +24,14 @@ async function migrate() {
   `);
 
   console.log("✅ Database migrated successfully!");
+  console.log("📝 New schema:");
+  console.log("   - encryptedPassword: Stores AES-256-CBC encrypted passwords");
+  console.log("   - Passwords are encrypted before storage and decrypted when needed");
+  
   await db.close();
 }
 
-migrate();
+migrate().catch(err => {
+  console.error("❌ Migration failed:", err);
+  process.exit(1);
+});
